@@ -1,0 +1,35 @@
+{
+  "name": "feishu-inventory-web",
+  "version": "1.0.0",
+  "description": "飞书库存管理系统 - 纯前端 Web 应用",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "lint": "eslint src --ext .vue,.js --fix"
+  },
+  "keywords": [
+    "feishu",
+    "inventory",
+    "vue3",
+    "element-plus",
+    "vite"
+  ],
+  "author": "Your Name",
+  "license": "MIT",
+  "dependencies": {
+    "vue": "^3.4.21",
+    "vue-router": "^4.3.0",
+    "element-plus": "^2.6.1",
+    "axios": "^1.6.8",
+    "dayjs": "^1.11.10",
+    "@element-plus/icons-vue": "^2.3.1"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-vue": "^5.0.4",
+    "vite": "^5.2.0",
+    "unplugin-vue-components": "^0.26.0",
+    "unplugin-auto-import": "^0.17.5"
+  }
+}
