@@ -1,45 +1,62 @@
 # 飞书库存管理系统
 
-基于 Vue 3 + Element Plus + Vite 的纯前端库存管理系统，使用飞书多维表格作为云端数据库。
+基于 Vue 3 + Element Plus + Node.js 的库存管理系统，使用飞书多维表格作为云端数据库。
+
+**📅 最后更新：2025-11-17**
 
 ## 功能特性
 
-- 🚀 **纯前端应用**：无需后端服务器，直接运行在浏览器
+- 🚀 **全栈应用**：Vue 3 前端 + Node.js 后端代理架构
 - 📊 **飞书多维表格**：免费额度内的云端数据库
-- 🖼️ **图片压缩上传**：自动压缩图片至 2MB 以下
+- 🖼️ **修复的图片上传**：完整的后端代理上传机制
 - 📱 **响应式设计**：完美适配 PC 端和移动端
 - 🔒 **安全隔离**：敏感信息完全隔离，代码库不含任何 secret
 - 🎨 **现代化 UI**：基于 Element Plus 的美观界面
+- 🛡️ **CORS 解决**：后端代理解决跨域问题
 
 ## 技术栈
 
+### 前端
 - **Vue 3** - 响应式前端框架
 - **Element Plus** - Vue 3 UI 组件库
 - **Vite 5** - 快速构建工具
 - **Axios** - HTTP 客户端
 - **Day.js** - 日期处理库
 
+### 后端
+- **Node.js** - JavaScript 运行时
+- **Express** - Web 应用框架
+- **Multer** - 文件上传中间件
+- **Form-Data** - 表单数据处理
+- **Axios** - HTTP 客户端（后端）
+
 ## 项目结构
 
 ```
-feishu-inventory-web/
-├─ public/                          # 静态资源
-├─ src/
+yifuguanlixitong/
+├─ src/                            # 前端源代码
 │  ├─ api/
 │  │  └─ feishu.js                 # 飞书 API 封装
 │  ├─ components/
-│  │  └─ InForm.vue                # 入库表单组件
+│  │  ├─ InForm.vue                # 入库表单组件
+│  │  └─ OutForm.vue               # 出库表单组件
 │  ├─ views/
-│  │  └─ Home.vue                  # 主页面
+│  │  ├─ Home.vue                  # 主页面
+│  │  └─ Test.vue                  # 测试页面
 │  ├─ utils/
 │  │  └─ compress.js               # 图片压缩工具
 │  ├─ App.vue                      # 根组件
 │  ├─ main.js                      # 入口文件
 │  └─ router.js                    # 路由配置
-├─ .env.example                    # 环境变量模板
+├─ backend/                        # 后端代理服务器
+│  ├─ server.js                    # 服务器主文件
+│  ├─ package.json                 # 后端依赖
+│  └─ .env.example                 # 环境变量模板
+├─ public/                         # 静态资源
+├─ .env.example                    # 前端环境变量模板
 ├─ .gitignore                      # Git 忽略文件
 ├─ vite.config.js                  # Vite 配置
-├─ package.json                    # 项目依赖
+├─ package.json                    # 前端项目依赖
 └─ README.md                       # 项目说明
 ```
 
@@ -48,20 +65,27 @@ feishu-inventory-web/
 ### 1. 克隆项目
 
 ```bash
-git clone <your-repo-url>
-cd feishu-inventory-web
+git clone https://github.com/ci1984/yifuguanlixitong.git
+cd yifuguanlixitong
 ```
 
-### 2. 安装依赖
+### 2. 安装前端依赖
 
 ```bash
 npm install
 ```
 
-### 3. 配置环境变量
+### 3. 安装后端依赖
 
-复制环境变量模板文件并填入真实配置：
+```bash
+cd backend
+npm install
+cd ..
+```
 
+### 4. 配置环境变量
+
+#### 前端配置
 ```bash
 cp .env.example .env.local
 ```
@@ -75,9 +99,32 @@ VITE_APP_TOKEN=你的base_app_token
 VITE_TABLE_ID=你的table_id
 ```
 
-### 4. 启动开发服务器
-
+#### 后端配置
 ```bash
+cp backend/.env.example backend/.env
+```
+
+编辑 `backend/.env` 文件：
+
+```env
+FEISHU_APP_ID=你的应用ID
+FEISHU_APP_SECRET=重置后的应用密钥
+FEISHU_APP_TOKEN=你的base_app_token
+FEISHU_TABLE_ID=你的table_id
+PORT=3000
+```
+
+### 5. 启动服务器
+
+启动后端代理服务器：
+```bash
+cd backend
+npm start
+```
+
+启动前端开发服务器：
+```bash
+# 新开一个终端窗口
 npm run dev
 ```
 
