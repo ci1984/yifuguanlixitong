@@ -63,90 +63,88 @@ async function createAuthInstance() {
 }
 
 /**
- * 上传附件到飞书云盘（用于多维表格）
+ * 上传附件到飞书云盘（通过后端代理服务器）
+ * 调用我们自己的后端服务器，由后端代理上传到飞书
  * @param {File} file 要上传的文件
- * @param {string} cellNodeToken 单元格的node_token
+ * @param {string} recordId 记录ID
+ * @param {string} fieldName 字段名称（可选）
  * @returns {Promise<string|null>} file_token 或 null（上传失败时）
  */
-export async function uploadFile(file, cellNodeToken) {
+export async function uploadFile(file, recordId, fieldName = '商品图片') {
   try {
-    const token = await getAccessToken()
-
-    if (!cellNodeToken) {
-      throw new Error('单元格node_token不能为空')
-    }
-
-    // 参数放 QueryString，Body 只留 file
-    const queryString = new URLSearchParams({
-      parent_type: 'bitable_image',  // 图片类型
-      parent_node: cellNodeToken     // 单元格的node_token
-    }).toString()
-
-    // FormData只包含文件数据
-    const formData = new FormData()
-    formData.append('file', file, file.name)
-
-    console.log('上传文件信息:', {
-      name: file.name,
-      type: file.type,
-      size: file.size,
-      parent_type: 'bitable_image',
-      parent_node: cellNodeToken,
-      queryString: queryString,
-      token: token.substring(0, 10) + '...'
+    console.log('开始通过后端代理上传图片到飞书:', {
+      fileName: file.name,
+      fileSize: file.size,
+      fileType: file.type,
+      recordId: recordId ? recordId.substring(0, 20) + '...' : '无记录ID',
+      fieldName
     })
 
-    // 调用云盘媒体上传接口，参数通过QueryString传递
+    // 构建FormData发送到后端
+    const formData = new FormData()
+    formData.append('image', file, file.name)
+    formData.append('recordId', recordId)
+    formData.append('fieldName', fieldName)
+
+    console.log('发送到后端代理服务器:', 'http://localhost:3000/api/upload-to-feishu')
+
     const response = await axios.post(
-      `${API_BASE_URL}/drive/v1/medias/upload_all?${queryString}`,
+      'http://localhost:3000/api/upload-to-feishu',
       formData,
       {
         headers: {
-          'Authorization': `Bearer ${token}`
-          // FormData 自动设置 Content-Type
-        }
+          'Content-Type': 'multipart/form-data'
+        },
+        timeout: 60000 // 60秒超时
       }
     )
 
-    console.log('上传响应:', response.data)
+    console.log('后端代理响应:', response.data)
 
-    // 检查响应格式
-    if (response.data.code === 0) {
+    if (response.data.success) {
+      console.log('✅ 图片上传成功！file_token:', response.data.file_token)
       ElMessage.success('图片上传成功')
-      return response.data.data.file_token
+      return response.data.file_token
     } else {
-      console.error('上传API错误响应:', response.data)
-      throw new Error(`上传文件失败: ${response.data.msg}`)
+      console.error('❌ 后端代理返回失败:', response.data)
+      ElMessage.error('图片上传失败')
+      return null
     }
+
   } catch (error) {
-    console.error('上传文件失败:', error)
+    console.error('❌ 通过后端代理上传图片失败:', error)
 
-    // 优雅降级：不抛出错误，而是返回null，让用户继续操作
-    let errorMessage = '图片上传暂时不可用'
-    let suggestion = '商品信息将正常保存，可稍后手动添加图片'
-
+    // 详细的错误分析
+    let errorMessage = '图片上传失败'
     if (error.response) {
-      console.error('错误响应数据:', error.response.data)
-      console.error('错误状态码:', error.response.status)
+      const status = error.response.status
+      const data = error.response.data
 
-      const errorData = error.response.data
-      if (errorData.code === 1061002) {
-        errorMessage = '图片上传参数错误'
-        suggestion = '请检查QueryString参数：parent_type=bitable_image&parent_node=单元格token'
-      } else if (errorData.code === 1061006) {
-        errorMessage = '图片上传权限不足'
-        suggestion = '请在飞书开放平台为应用添加云盘读写权限，并将应用添加为表格协作者'
-      } else if (error.response.status === 400) {
-        errorMessage = '图片上传参数错误'
-        suggestion = '请检查parent_node是否为正确的单元格node_token'
-      } else if (error.response.status === 413) {
-        errorMessage = '图片文件过大'
-        suggestion = '请选择小于2MB的图片文件'
+      console.error('错误详情:', { status, data })
+
+      switch (status) {
+        case 400:
+          errorMessage = '请求参数错误'
+          break
+        case 500:
+          errorMessage = '服务器内部错误'
+          break
+        case 0:
+          errorMessage = '无法连接到后端服务器'
+          break
       }
+
+      if (data?.details) {
+        errorMessage += `: ${data.details}`
+      }
+    } else if (error.code === 'ECONNREFUSED') {
+      errorMessage = '后端服务器未启动，请先启动代理服务器'
+    } else if (error.code === 'ECONNABORTED') {
+      errorMessage = '上传超时，请重试'
     }
 
-    ElMessage.warning(`${errorMessage}。${suggestion}`)
-    return null // 返回null而不是抛出错误
+    ElMessage.error(`${errorMessage}`)
+    return null
   }
 }
 
@@ -184,18 +182,23 @@ export async function addRecordWithImage(record, imageFile = null) {
 
     console.log('创建记录成功，返回的记录结构:', newRecord)
 
-    // 第二步：如果有图片，尝试上传并更新记录
+    // 第二步：如果有图片，上传并更新记录
     if (imageFile) {
       try {
-        console.log('开始处理图片上传...')
+        console.log('开始上传图片，记录ID:', newRecord.record_id)
 
-        // 暂时跳过图片上传，直接提示用户
-        console.warn('图片上传功能暂时禁用，记录已创建成功')
-        ElMessage.warning('商品信息已保存，图片上传功能正在完善中')
+        // 直接通过后端代理上传图片，后端会自动更新记录
+        const fileToken = await uploadFile(imageFile, newRecord.record_id, '商品图片')
+
+        if (fileToken) {
+          // 更新本地记录数据
+          newRecord.fields['商品图片'] = [{ file_token: fileToken }]
+          ElMessage.success('图片上传成功')
+        }
 
       } catch (uploadError) {
-        console.warn('图片处理失败，但记录已创建:', uploadError)
-        ElMessage.warning('商品信息已保存，图片功能暂时不可用')
+        console.warn('图片上传失败，但记录已创建:', uploadError)
+        ElMessage.warning('商品信息已保存，图片上传失败: ' + uploadError.message)
       }
     }
 
@@ -407,27 +410,54 @@ async function getCellToken(recordId, fieldName) {
   try {
     const api = await createAuthInstance()
 
-    // 获取表格的元数据，包括字段信息
-    const tableResponse = await api.get(`/bitable/v1/apps/${APP_TOKEN}/tables/${TABLE_ID}/fields`)
+    // 先尝试获取记录详情
+    const recordResponse = await api.get(`/bitable/v1/apps/${APP_TOKEN}/tables/${TABLE_ID}/records/${recordId}`)
 
-    if (tableResponse.data.code === 0) {
-      const fields = tableResponse.data.data.items
-      const targetField = fields.find(field => field.field_name === fieldName)
+    if (recordResponse.data.code === 0) {
+      const record = recordResponse.data.data.record
 
-      if (targetField) {
-        // 构造单元格token：recordId + '_' + fieldId
-        return `${recordId}_${targetField.field_id}`
-      } else {
-        console.warn(`未找到字段: ${fieldName}`)
-        return null
+      console.log('记录详情:', {
+        record_id: record.record_id,
+        _node_token: record._node_token,
+        fields_keys: Object.keys(record.fields || {})
+      })
+
+      // 尝试多种可能的token来源
+      const possibleTokens = [
+        record._node_token, // 记录级别的node token
+        record.record_id,   // 记录ID作为token
+        `cell_${recordId}_${fieldName}`, // 构造的单元格token
+      ]
+
+      // 检查fields中是否有隐藏的token信息
+      if (record.fields) {
+        Object.keys(record.fields).forEach(key => {
+          if (key.includes('token') || key.includes('node')) {
+            const fieldValue = record.fields[key]
+            if (typeof fieldValue === 'string' && fieldValue.length > 10) {
+              possibleTokens.push(fieldValue)
+            }
+          }
+        })
       }
+
+      for (const token of possibleTokens) {
+        if (token && typeof token === 'string' && token.length > 5) {
+          console.log(`使用token: ${token.substring(0, 20)}...`)
+          return token
+        }
+      }
+
+      console.warn('未找到有效的token，可能的tokens:', possibleTokens)
+      // 如果找不到token，返回记录ID作为后备
+      return recordId
     } else {
-      console.error('获取字段信息失败:', tableResponse.data.msg)
-      return null
+      console.error('获取记录详情失败:', recordResponse.data.msg)
+      return recordId // 后备方案
     }
   } catch (error) {
     console.error('获取单元格token失败:', error)
-    return null
+    return recordId // 后备方案
   }
 }
 
